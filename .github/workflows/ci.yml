@@ -1,4 +1,4 @@
-name: Rust CI
+name: Rust and Fabric CI
 
 on:
   push:
@@ -17,12 +17,22 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.2.0'
       - uses: Swatinem/rust-cache@v2
-      - name: Check formatting
+      - name: Check Rust formatting
         run: cargo fmt --all -- --check
-      - name: Run tests
+      - name: Run Rust tests
         run: cargo test --all-targets --all-features
       - name: Run Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
-      - name: Build release executable
-        run: cargo build --release --bin minecraft-rust
+      - name: Build Rust release library and launcher
+        run: cargo build --release --all-targets
+      - name: Build Fabric 1.21.11 mod with bundled native DLL
+        working-directory: fabric-mod
+        run: gradle build
