@@ -41,6 +41,10 @@ pub enum ConfigError {
     MissingDirectory,
 }
 impl LauncherConfig {
+    pub fn game_directory() -> Result<PathBuf, ConfigError> {
+        let dirs = ProjectDirs::from("dev", "Ali", "Minecraft-Rust").ok_or(ConfigError::MissingDirectory)?;
+        Ok(dirs.data_dir().join("game"))
+    }
     pub fn path() -> Result<PathBuf, ConfigError> {
         let dirs = ProjectDirs::from("dev", "Ali", "Minecraft-Rust")
             .ok_or(ConfigError::MissingDirectory)?;
