@@ -10,8 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  verify:
-    runs-on: ubuntu-latest
+  verify-windows:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -24,3 +24,5 @@ jobs:
         run: cargo test --all-targets --all-features
       - name: Run Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: Build release executable
+        run: cargo build --release --bin minecraft-rust
