@@ -338,6 +338,13 @@ impl Launcher {
 
 impl eframe::App for Launcher {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if let Ok(result) = self.install_rx.try_recv() {
+            self.install_running = false;
+            match result {
+                Ok(message) => self.install_status = message,
+                Err(error) => self.install_status = format!("فشل التثبيت: {error}"),
+            }
+        }
         ctx.request_repaint_after(std::time::Duration::from_millis(16));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(BG)).show(ctx, |ui| {
             if self.account.is_none() {
@@ -380,7 +387,10 @@ impl eframe::App for Launcher {
                                 });
                             ui.label(RichText::new("القائمة تُجلب مباشرة من Fabric Meta، ولا نعرض إصدارات غير مدعومة أو خيارات Forge وNeoForge وQuilt.").color(MUTED).size(11.0));
                             ui.add_space(8.0);
-                            ui.add_space(12.0);\n                            if ui.add_enabled(!self.install_running && !self.selected_version.is_empty(), egui::Button::new(if self.install_running { "جاري التثبيت..." } else { "تثبيت Minecraft + Fabric" }).fill(PURPLE)).clicked() { self.start_install(); }\n                            ui.label(RichText::new(&self.install_status).color(if self.install_status.starts_with("فشل") { Color32::from_rgb(255, 115, 125) } else { MUTED }).size(11.0));\n                            ui.label(RichText::new("التثبيت ينزّل ملف اللعبة والمكتبات والأصول وملف Fabric Loader. تشغيل اللعبة يحتاج مرحلة إعداد وتشغيل Java لاحقاً.").color(MUTED).size(11.0));
+                            ui.add_space(12.0);
+                            if ui.add_enabled(!self.install_running && !self.selected_version.is_empty(), egui::Button::new(if self.install_running { "جاري التثبيت..." } else { "تثبيت Minecraft + Fabric" }).fill(PURPLE)).clicked() { self.start_install(); }
+                            ui.label(RichText::new(&self.install_status).color(if self.install_status.starts_with("فشل") { Color32::from_rgb(255, 115, 125) } else { MUTED }).size(11.0));
+                            ui.label(RichText::new("التثبيت ينزّل ملف اللعبة والمكتبات والأصول وملف Fabric Loader. تشغيل اللعبة يحتاج مرحلة إعداد وتشغيل Java لاحقاً.").color(MUTED).size(11.0));
                             if ui.button("حفظ الإصدار المحدد").clicked() {
                                 self.config.selected_version = self.selected_version.clone();
                                 self.save_config();
