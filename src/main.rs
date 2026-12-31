@@ -316,10 +316,23 @@ impl eframe::App for Launcher {
                             }
                         }
                         Page::Versions => {
-                            section_title(ui, "إصدارات Java", "النسخة المستهدفة حالياً");
+                            section_title(ui, "إصدارات Fabric", "الإصدارات المستقرة المدعومة من Fabric فقط");
                             ui.add_space(14.0);
-                            egui::ComboBox::from_label("Minecraft version").selected_text(&self.selected_version).show_ui(ui, |ui| { ui.selectable_value(&mut self.selected_version, "1.21.11".into(), "1.21.11"); });
-                            ui.label(RichText::new("تنزيل ملفات اللعبة وإدارة المكتبات غير متاحة قبل بناء محرك التشغيل.").color(MUTED).size(11.0));
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new("FABRIC ONLY").size(10.0).strong().color(GREEN));
+                                ui.label(RichText::new(&self.version_status).size(11.0).color(MUTED));
+                            });
+                            ui.add_space(10.0);
+                            egui::ComboBox::from_label("إصدار Minecraft")
+                                .selected_text(if self.selected_version.is_empty() { "تحميل الإصدارات..." } else { &self.selected_version })
+                                .show_ui(ui, |ui| {
+                                    for version in &self.available_versions {
+                                        ui.selectable_value(&mut self.selected_version, version.clone(), version);
+                                    }
+                                });
+                            ui.label(RichText::new("القائمة تُجلب مباشرة من Fabric Meta، ولا نعرض إصدارات غير مدعومة أو خيارات Forge وNeoForge وQuilt.").color(MUTED).size(11.0));
+                            ui.add_space(8.0);
+                            ui.label(RichText::new("تثبيت Fabric وتنزيل ملفات اللعبة وربط زر التشغيل ما زال قيد التنفيذ.").color(MUTED).size(11.0));
                         }
                         Page::Servers => {
                             section_title(ui, "السيرفرات", "قائمة اتصال محلية — الاتصال الفعلي لم يُنفّذ بعد");
