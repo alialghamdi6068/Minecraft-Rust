@@ -31,6 +31,10 @@ struct Launcher {
     notice: String,
     error: String,
     selected_version: String,
+    available_versions: Vec<String>,
+    version_rx: Receiver<Result<Vec<String>, String>>,
+    version_status: String,
+    version_received: bool,
     server_address: String,
     remember_hint: bool,
 }
@@ -42,16 +46,41 @@ impl Launcher {
             Ok(store) => (Some(store), String::new()),
             Err(err) => (None, format!("تعذر فتح قاعدة البيانات: {err}")),
         };
+        let (version_tx, version_rx) = mpsc::channel();
+        thread::spawn(move || {
+            let result = reqwest::blocking::Client::builder()
+                .timeout(Duration::from_secs(10))
+                .user_agent("Minecraft-Rust-Launcher/0.2")
+                .build()
+                .map_err(|error| error.to_string())
+                .and_then(|client| {
+                    client.get("https://meta.fabricmc.net/v2/versions/game")
+                        .send()
+                        .and_then(|response| response.error_for_status())
+                        .map_err(|error| error.to_string())
+                })
+                .and_then(|response| response.json::<Vec<FabricGameVersion>>().map_err(|error| error.to_string()))
+                .map(|items| items.into_iter()
+                    .filter(|item| item.stable)
+                    .map(|item| item.version)
+                    .collect::<Vec<_>>());
+            let _ = version_tx.send(result);
+        });
         Self {
             store, account: None, page: Page::Home,
             email: String::new(), password: String::new(), username: String::new(),
             login_mode: true, notice: String::new(), error,
-            selected_version: "1.21.11".into(),
+            selected_version: String::new(),
+            available_versions: Vec::new(),
+            version_rx,
+            version_status: "جاري تحميل إصدارات Fabric المدعومة...".into(),
+            version_received: false,
             server_address: String::new(), remember_hint: false,
         }
     }
 
     fn refresh_version_catalog(&mut self) {
+        if self.version_received { return; }
         match self.version_rx.try_recv() {
             Ok(Ok(versions)) if !versions.is_empty() => {
                 if !versions.contains(&self.selected_version) {
@@ -59,11 +88,21 @@ impl Launcher {
                 }
                 self.version_status = format!("{} إصدار مستقر متاح عبر Fabric Meta", versions.len());
                 self.available_versions = versions;
+                self.version_received = true;
             }
-            Ok(Ok(_)) => self.version_status = "ما فيه إصدارات مستقرة متاحة حالياً.".into(),
-            Ok(Err(error)) => self.version_status = format!("تعذر تحميل القائمة: {error}"),
+            Ok(Ok(_)) => {
+                self.version_status = "ما فيه إصدارات مستقرة متاحة حالياً.".into();
+                self.version_received = true;
+            }
+            Ok(Err(error)) => {
+                self.version_status = format!("تعذر تحميل القائمة: {error}");
+                self.version_received = true;
+            }
             Err(mpsc::TryRecvError::Empty) => {}
-            Err(mpsc::TryRecvError::Disconnected) => self.version_status = "انقطع الاتصال بخدمة إصدارات Fabric.".into(),
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.version_status = "انقطع الاتصال بخدمة إصدارات Fabric.".into();
+                self.version_received = true;
+            }
         }
     }
 
