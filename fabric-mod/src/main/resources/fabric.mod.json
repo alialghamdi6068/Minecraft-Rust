@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "minecraft_rust_performance",
+  "version": "${version}",
+  "name": "Minecraft-Rust Performance Bridge",
+  "description": "A Windows-native Rust acceleration bridge for Minecraft Java. Native routines are opt-in and validated before use.",
+  "authors": ["Ali"],
+  "contact": {
+    "sources": "https://github.com/alialghamdi6068/Minecraft-Rust"
+  },
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "dev.ali.mcrust.MinecraftRustClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "~1.21.11",
+    "java": ">=21"
+  }
+}
