@@ -1,4 +1,6 @@
+use std::{sync::mpsc::{self, Receiver}, thread, time::Duration};
 use eframe::egui::{self, Align, Color32, CornerRadius, FontId, Layout, RichText, Stroke, Vec2};
+use serde::Deserialize;
 use minecraft_rust::{Account, Store, StoreError};
 
 const BG: Color32 = Color32::from_rgb(10, 12, 19);
@@ -11,6 +13,12 @@ const GREEN: Color32 = Color32::from_rgb(70, 205, 145);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page { Home, Accounts, Versions, Servers, Settings }
+
+#[derive(Deserialize)]
+struct FabricGameVersion {
+    version: String,
+    stable: bool,
+}
 
 struct Launcher {
     store: Option<Store>,
@@ -40,6 +48,22 @@ impl Launcher {
             login_mode: true, notice: String::new(), error,
             selected_version: "1.21.11".into(),
             server_address: String::new(), remember_hint: false,
+        }
+    }
+
+    fn refresh_version_catalog(&mut self) {
+        match self.version_rx.try_recv() {
+            Ok(Ok(versions)) if !versions.is_empty() => {
+                if !versions.contains(&self.selected_version) {
+                    self.selected_version = versions[0].clone();
+                }
+                self.version_status = format!("{} إصدار مستقر متاح عبر Fabric Meta", versions.len());
+                self.available_versions = versions;
+            }
+            Ok(Ok(_)) => self.version_status = "ما فيه إصدارات مستقرة متاحة حالياً.".into(),
+            Ok(Err(error)) => self.version_status = format!("تعذر تحميل القائمة: {error}"),
+            Err(mpsc::TryRecvError::Empty) => {}
+            Err(mpsc::TryRecvError::Disconnected) => self.version_status = "انقطع الاتصال بخدمة إصدارات Fabric.".into(),
         }
     }
 
@@ -171,7 +195,7 @@ impl Launcher {
         ui.label(RichText::new("QUICK ACCESS").size(10.0).strong().color(MUTED));
         ui.add_space(10.0);
         ui.columns(3, |cols| {
-            info_card(&mut cols[0], "الإصدار", "1.21.11", "إدارة نسخة Java المستهدفة", "▣");
+            info_card(&mut cols[0], "إصدار Fabric", if self.selected_version.is_empty() { "جارٍ التحميل" } else { &self.selected_version }, "من قائمة Fabric الرسمية", "▣");
             info_card(&mut cols[1], "الحساب المحلي", self.account.as_ref().map(|a| a.game_username.as_str()).unwrap_or("غير مسجل"), "بيانات محفوظة على جهازك", "◎");
             info_card(&mut cols[2], "حالة المشروع", "قيد التطوير", "واجهة اللانشر لا تعني اكتمال اللعبة", "⚡");
         });
