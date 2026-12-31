@@ -80,7 +80,7 @@ impl LauncherConfig {
 }
 pub fn validate_server_address(value: &str) -> Result<(), &'static str> {
     let value = value.trim();
-    if value.is_empty() || value.len() > 255 || value.contains(['/', '\\', ' ']) {
+    if value.is_empty() || value.len() > 255 || value.chars().any(|ch| matches!(ch, '/' | '\\' | ' ')) {
         return Err("Enter a host name or IP address, optionally followed by :port");
     }
     let (host, port) = match value.rsplit_once(':') {
