@@ -1,7 +1,7 @@
 use std::{sync::mpsc::{self, Receiver}, thread, time::Duration};
 use eframe::egui::{self, Align, Color32, CornerRadius, FontId, Layout, RichText, Stroke, Vec2};
 use serde::Deserialize;
-use minecraft_rust::{Account, Store, StoreError};
+use minecraft_rust::{Account, LauncherConfig, SavedServer, Store, StoreError, validate_server_address};
 
 const BG: Color32 = Color32::from_rgb(10, 12, 19);
 const PANEL: Color32 = Color32::from_rgb(17, 20, 31);
@@ -37,6 +37,8 @@ struct Launcher {
     version_received: bool,
     server_address: String,
     remember_hint: bool,
+    config: LauncherConfig,
+    server_name: String,
 }
 
 impl Launcher {
@@ -46,6 +48,7 @@ impl Launcher {
             Ok(store) => (Some(store), String::new()),
             Err(err) => (None, format!("تعذر فتح قاعدة البيانات: {err}")),
         };
+        let config = LauncherConfig::load().unwrap_or_default();
         let (version_tx, version_rx) = mpsc::channel();
         thread::spawn(move || {
             let result = reqwest::blocking::Client::builder()
@@ -70,12 +73,12 @@ impl Launcher {
             store, account: None, page: Page::Home,
             email: String::new(), password: String::new(), username: String::new(),
             login_mode: true, notice: String::new(), error,
-            selected_version: String::new(),
+            selected_version: config.selected_version.clone(),
             available_versions: Vec::new(),
             version_rx,
             version_status: "جاري تحميل إصدارات Fabric المدعومة...".into(),
             version_received: false,
-            server_address: String::new(), remember_hint: false,
+            server_address: String::new(), remember_hint: config.show_hints,\n            config, server_name: String::new(),
         }
     }
 
@@ -106,7 +109,7 @@ impl Launcher {
         }
     }
 
-    fn authenticate(&mut self) {
+    fn save_config(&mut self) {\n        self.config.show_hints = self.remember_hint;\n        match self.config.validate().and_then(|_| self.config.save().map_err(|_| "تعذر حفظ الإعدادات")) {\n            Ok(()) => self.notice = "تم حفظ الإعدادات محلياً.".into(),\n            Err(error) => self.error = error.into(),\n        }\n    }\n\n    fn add_server(&mut self) {\n        self.error.clear();\n        if self.server_name.trim().is_empty() { self.error = "اكتب اسماً للسيرفر.".into(); return; }\n        if let Err(error) = validate_server_address(&self.server_address) { self.error = error.into(); return; }\n        if self.config.servers.iter().any(|server| server.address.eq_ignore_ascii_case(self.server_address.trim())) {\n            self.error = "السيرفر موجود بالقائمة.".into(); return;\n        }\n        self.config.servers.push(SavedServer { name: self.server_name.trim().to_owned(), address: self.server_address.trim().to_owned() });\n        self.server_name.clear(); self.server_address.clear(); self.save_config();\n    }\n\n    fn authenticate(&mut self) {
         self.error.clear();
         self.notice.clear();
         let Some(store) = self.store.as_mut() else {
@@ -333,21 +336,56 @@ impl eframe::App for Launcher {
                             ui.label(RichText::new("القائمة تُجلب مباشرة من Fabric Meta، ولا نعرض إصدارات غير مدعومة أو خيارات Forge وNeoForge وQuilt.").color(MUTED).size(11.0));
                             ui.add_space(8.0);
                             ui.label(RichText::new("تثبيت Fabric وتنزيل ملفات اللعبة وربط زر التشغيل ما زال قيد التنفيذ.").color(MUTED).size(11.0));
+                            if ui.button("حفظ الإصدار المحدد").clicked() {
+                                self.config.selected_version = self.selected_version.clone();
+                                self.save_config();
+                            }
                         }
                         Page::Servers => {
-                            section_title(ui, "السيرفرات", "قائمة اتصال محلية — الاتصال الفعلي لم يُنفّذ بعد");
+                            section_title(ui, "السيرفرات", "إدارة قائمة السيرفرات المحفوظة محلياً");
                             ui.add_space(12.0);
-                            ui.label(RichText::new("عنوان السيرفر").color(TEXT));
+                            ui.label(RichText::new("اسم السيرفر").color(MUTED));
+                            ui.text_edit_singleline(&mut self.server_name);
+                            ui.label(RichText::new("العنوان (host أو host:port)").color(MUTED));
                             ui.text_edit_singleline(&mut self.server_address);
-                            ui.add_enabled(false, egui::Button::new("اتصال"));
-                            ui.label(RichText::new("ملاحظة: وضع Offline لا يتجاوز مصادقة السيرفرات online-mode.").color(MUTED).size(11.0));
+                            if ui.button("إضافة للسيرفرات المحفوظة").clicked() { self.add_server(); }
+                            ui.add_space(16.0);
+                            for (index, server) in self.config.servers.clone().iter().enumerate() {
+                                egui::Frame::new().fill(PANEL).corner_radius(10.0).inner_margin(12.0).show(ui, |ui| {
+                                    ui.horizontal(|ui| {
+                                        ui.vertical(|ui| {
+                                            ui.label(RichText::new(&server.name).strong().color(TEXT));
+                                            ui.label(RichText::new(&server.address).color(MUTED).size(11.0));
+                                        });
+                                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                            if ui.button("حذف").clicked() {
+                                                self.config.servers.remove(index);
+                                                self.save_config();
+                                            }
+                                            ui.add_enabled(false, egui::Button::new("اتصال"));
+                                        });
+                                    });
+                                });
+                                ui.add_space(6.0);
+                            }
+                            if self.config.servers.is_empty() { ui.label(RichText::new("ما أضفت أي سيرفر للحين.").color(MUTED)); }
+                            ui.label(RichText::new("الاتصال الفعلي ما زال غير منفذ. Offline Mode ما يتجاوز مصادقة سيرفرات online-mode.").color(MUTED).size(11.0));
                         }
                         Page::Settings => {
-                            section_title(ui, "الإعدادات", "إعدادات واجهة اللانشر");
+                            section_title(ui, "الإعدادات", "ذاكرة Java ومسار التشغيل وتفضيلات اللانشر");
                             ui.add_space(12.0);
                             ui.checkbox(&mut self.remember_hint, "عرض تلميحات الواجهة");
-                            ui.label(RichText::new("مجلد البيانات: %APPDATA%\\Minecraft-Rust").color(MUTED).size(11.0));
-                            ui.label(RichText::new("تشفير قاعدة البيانات بالكامل غير مفعّل؛ كلمات المرور مخزنة كتجزئة Argon2id.").color(MUTED).size(11.0));
+                            ui.add_space(8.0);
+                            ui.label(RichText::new("مسار Java (اتركه فارغاً لاستخدام java من PATH)").color(MUTED));
+                            ui.text_edit_singleline(&mut self.config.java_path);
+                            ui.add_space(8.0);
+                            ui.label(RichText::new(format!("الحد الأدنى للذاكرة: {} MB", self.config.min_memory_mb)).color(TEXT));
+                            ui.add(egui::Slider::new(&mut self.config.min_memory_mb, 512..=32768).step_by(256.0));
+                            ui.label(RichText::new(format!("الحد الأقصى للذاكرة: {} MB", self.config.max_memory_mb)).color(TEXT));
+                            ui.add(egui::Slider::new(&mut self.config.max_memory_mb, 512..=32768).step_by(256.0));
+                            ui.add_space(12.0);
+                            if ui.button("حفظ الإعدادات").clicked() { self.save_config(); }
+                            ui.label(RichText::new("مجلد البيانات داخل AppData. كلمات المرور محمية بتجزئة Argon2id، لكن قاعدة البيانات ليست مشفرة بالكامل.").color(MUTED).size(11.0));
                         }
                     });
                     if !self.notice.is_empty() { ui.add_space(8.0); ui.label(RichText::new(&self.notice).color(GREEN).size(11.0)); }
