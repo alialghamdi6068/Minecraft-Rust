@@ -26,7 +26,7 @@ cargo run --release
 The generated executable is under `target/release/minecraft-rust.exe`.
 
 ## Honest implementation status
-The UI pages for home, accounts, versions, servers and settings are present. The versions page queries `https://meta.fabricmc.net/v2/versions/game` and filters to stable Fabric-supported game versions. Fabric loader installation, game asset/index resolution, rendering engine, world simulation and Minecraft Java 1.21.11 multiplayer protocol are not implemented yet. Server address input is currently a UI placeholder.
+The UI pages for home, accounts, versions, servers and settings are present. The versions page queries `https://meta.fabricmc.net/v2/versions/game` and filters to stable Fabric-supported game versions. The installer downloads the base client JAR, applicable Minecraft libraries, the asset index and its objects, plus the stable Fabric Loader profile and libraries. It does not yet extract platform native libraries, assemble the complete JVM/game argument list, detect or provision a Java runtime, or launch the game. The rendering engine, world simulation and Minecraft Java multiplayer protocol are not implemented. Saved server entries are local bookmarks only; connection is not implemented.
 
 Local launcher credentials are separate from Minecraft authentication. Offline mode can connect only to servers configured to allow offline-mode; online-mode servers require legitimate Microsoft authentication. No authentication bypass is provided.
 
