@@ -1,6 +1,6 @@
 [package]
 name = "minecraft-rust"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 description = "Independent Rust implementation project targeting Minecraft Java Edition 1.21.11"
@@ -10,10 +10,14 @@ license = "MIT"
 name = "minecraft_rust"
 path = "src/lib.rs"
 
+[[bin]]
+name = "minecraft-rust"
+path = "src/main.rs"
+
 [dependencies]
 argon2 = { version = "0.5", features = ["std"] }
 directories = "6"
-rand = "0.8"
+eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
