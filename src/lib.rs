@@ -1,0 +1,8 @@
+//! Persistent local identity storage for Minecraft-Rust.
+//!
+//! This module stores launcher-local credentials only. It does not authenticate
+//! with Mojang/Microsoft and does not grant access to online-mode servers.
+
+mod store;
+
+pub use store::{Account, Store, StoreError};
