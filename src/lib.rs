@@ -3,6 +3,6 @@
 //! This module stores launcher-local credentials only. It does not authenticate
 //! with Mojang/Microsoft and does not grant access to online-mode servers.
 
-mod store;
+mod store;\npub mod config;\npub use config::{LauncherConfig, SavedServer, ConfigError, validate_server_address};
 
 pub use store::{Account, Store, StoreError};
