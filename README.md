@@ -8,6 +8,9 @@ Independent Rust implementation project targeting Minecraft Java Edition 1.21.11
 - Arabic UI labels, Windows-friendly app data location, local sign-in and account creation.
 - Local account passwords are hashed with Argon2id; SQLite uses WAL, FULL synchronous mode, foreign keys, secure_delete and startup integrity checks.
 - Fetches supported Minecraft game versions from the official Fabric Meta API and displays stable versions only.
+- Persistent launcher settings for Java path, memory limits and selected version.
+- Saved server list with host/port validation; actual network connection remains unavailable.
+- Fabric installation pipeline: resolves the official Mojang version manifest, downloads the client JAR, Minecraft libraries, asset index and assets, resolves the latest stable Fabric Loader, downloads its libraries and stores the Fabric profile. Downloaded files are SHA-1 checked when the upstream metadata provides a checksum.
 - Fabric is the only supported mod loader in the product scope; Forge, NeoForge, Quilt and vanilla profile options are intentionally excluded.
 
 ## Build on Windows
@@ -27,7 +30,7 @@ The UI pages for home, accounts, versions, servers and settings are present. The
 
 Local launcher credentials are separate from Minecraft authentication. Offline mode can connect only to servers configured to allow offline-mode; online-mode servers require legitimate Microsoft authentication. No authentication bypass is provided.
 
-The SQLite database is not encrypted as a whole. Argon2id protects stored passwords from direct plaintext disclosure, but it does not protect the database from malware or a compromised OS account. Windows file access relies on the current user's AppData permissions; explicit Windows ACL hardening remains future work.
+The SQLite database is not encrypted as a whole. Argon2id protects stored passwords from direct plaintext disclosure, but it does not protect the database from malware or a compromised OS account. Windows file access relies on the current user's AppData permissions; explicit Windows ACL hardening remains future work. Installation downloads are verified against upstream SHA-1 values when supplied, but the game directory is not an encrypted vault.
 
 ## Project principles
 - Rust for all new implementation code.
