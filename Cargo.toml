@@ -1,14 +1,15 @@
 [package]
 name = "minecraft-rust"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.85"
-description = "Independent Rust implementation project targeting Minecraft Java Edition 1.21.11"
+description = "Windows Minecraft Java launcher with a Rust native performance layer"
 license = "MIT"
 
 [lib]
 name = "minecraft_rust"
 path = "src/lib.rs"
+crate-type = ["rlib", "cdylib"]
 
 [[bin]]
 name = "minecraft-rust"
@@ -17,6 +18,7 @@ path = "src/main.rs"
 [dependencies]
 argon2 = { version = "0.5", features = ["std"] }
 directories = "6"
+jni = "0.21"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
 eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
