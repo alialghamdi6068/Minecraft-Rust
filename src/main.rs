@@ -1,0 +1,338 @@
+use eframe::egui::{self, Align, Color32, CornerRadius, FontId, Layout, RichText, Stroke, Vec2};
+use minecraft_rust::{Account, Store, StoreError};
+
+const BG: Color32 = Color32::from_rgb(10, 12, 19);
+const PANEL: Color32 = Color32::from_rgb(17, 20, 31);
+const PANEL_2: Color32 = Color32::from_rgb(23, 27, 41);
+const PURPLE: Color32 = Color32::from_rgb(139, 92, 246);
+const TEXT: Color32 = Color32::from_rgb(238, 240, 248);
+const MUTED: Color32 = Color32::from_rgb(143, 151, 174);
+const GREEN: Color32 = Color32::from_rgb(70, 205, 145);
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Page { Home, Accounts, Versions, Servers, Settings }
+
+struct Launcher {
+    store: Option<Store>,
+    account: Option<Account>,
+    page: Page,
+    email: String,
+    password: String,
+    username: String,
+    login_mode: bool,
+    notice: String,
+    error: String,
+    selected_version: String,
+    server_address: String,
+    remember_hint: bool,
+}
+
+impl Launcher {
+    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        configure_theme(&cc.egui_ctx);
+        let (store, error) = match Store::open_default() {
+            Ok(store) => (Some(store), String::new()),
+            Err(err) => (None, format!("تعذر فتح قاعدة البيانات: {err}")),
+        };
+        Self {
+            store, account: None, page: Page::Home,
+            email: String::new(), password: String::new(), username: String::new(),
+            login_mode: true, notice: String::new(), error,
+            selected_version: "1.21.11".into(),
+            server_address: String::new(), remember_hint: false,
+        }
+    }
+
+    fn authenticate(&mut self) {
+        self.error.clear();
+        self.notice.clear();
+        let Some(store) = self.store.as_mut() else {
+            self.error = "قاعدة البيانات غير متاحة. افحص صلاحيات مجلد AppData.".into();
+            self.password.clear();
+            return;
+        };
+        let result = if self.login_mode {
+            store.login(&self.email, &mut self.password)
+        } else {
+            store.register(&self.email, &mut self.password, &self.username)
+        };
+        match result {
+            Ok(account) => {
+                self.account = Some(account);
+                self.page = Page::Home;
+                self.notice = if self.login_mode { "تم تسجيل الدخول محلياً.".into() } else { "تم إنشاء الحساب وحفظه محلياً.".into() };
+                self.password.clear();
+            }
+            Err(err) => {
+                self.error = friendly_error(&err);
+                self.password.clear();
+            }
+        }
+    }
+
+    fn sidebar(&mut self, ui: &mut egui::Ui) {
+        ui.set_width(206.0);
+        ui.vertical(|ui| {
+            ui.add_space(18.0);
+            ui.horizontal(|ui| {
+                ui.add_space(14.0);
+                ui.label(RichText::new("◈").size(30.0).color(PURPLE).strong());
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("MINECRAFT").size(14.0).strong().color(TEXT));
+                    ui.label(RichText::new("RUST EDITION").size(10.0).color(MUTED));
+                });
+            });
+            ui.add_space(34.0);
+            ui.label(RichText::new("  WORKSPACE").size(10.0).color(MUTED).strong());
+            ui.add_space(10.0);
+            for (page, icon, name) in [
+                (Page::Home, "⌂", "الرئيسية"),
+                (Page::Accounts, "◎", "الحساب"),
+                (Page::Versions, "▣", "الإصدارات"),
+                (Page::Servers, "⌁", "السيرفرات"),
+                (Page::Settings, "⚙", "الإعدادات"),
+            ] {
+                let active = self.page == page;
+                let fill = if active { Color32::from_rgb(48, 37, 76) } else { Color32::TRANSPARENT };
+                let response = ui.add_sized([184.0, 43.0], egui::Button::new(
+                    RichText::new(format!("   {icon}     {name}")).size(13.0).color(if active { TEXT } else { MUTED })
+                ).fill(fill).stroke(if active { Stroke::new(1.0, Color32::from_rgb(91, 67, 145)) } else { Stroke::NONE }).corner_radius(10.0));
+                if response.clicked() { self.page = page; }
+                if active {
+                    let rect = response.rect;
+                    ui.painter().rect_filled(egui::Rect::from_min_size(rect.left_top(), Vec2::new(3.0, rect.height())), 2.0, PURPLE);
+                }
+                ui.add_space(4.0);
+            }
+            ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
+                ui.add_space(14.0);
+                ui.label(RichText::new("  BUILD  •  0.2.0").size(10.0).color(MUTED));
+                ui.add_space(12.0);
+                ui.separator();
+                ui.add_space(12.0);
+                let name = self.account.as_ref().map(|a| a.game_username.as_str()).unwrap_or("ضيف");
+                ui.horizontal(|ui| {
+                    ui.add_space(12.0);
+                    ui.label(RichText::new("●").color(GREEN));
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(name).color(TEXT).strong().size(12.0));
+                        ui.label(RichText::new("Local profile").color(MUTED).size(10.0));
+                    });
+                });
+            });
+        });
+    }
+
+    fn topbar(&self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(match self.page {
+                Page::Home => "الرئيسية", Page::Accounts => "إدارة الحساب",
+                Page::Versions => "إصدارات اللعبة", Page::Servers => "السيرفرات",
+                Page::Settings => "الإعدادات",
+            }).size(18.0).strong().color(TEXT));
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.label(RichText::new("● OFFLINE MODE").size(10.0).strong().color(GREEN));
+                ui.add_space(12.0);
+                ui.label(RichText::new("WINDOWS").size(10.0).color(MUTED));
+            });
+        });
+    }
+
+    fn home(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
+        let t = ctx.animate_value_with_time(1, 1.0, 0.55);
+        ui.add_space(18.0);
+        let banner = egui::Frame::new().fill(Color32::from_rgb(31, 25, 52))
+            .stroke(Stroke::new(1.0, Color32::from_rgb(75, 56, 117)))
+            .corner_radius(18.0).inner_margin(egui::Margin::same(26));
+        banner.show(ui, |ui| {
+            ui.set_min_height(172.0);
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("YOUR WORLD.").size(12.0).strong().color(Color32::from_rgb(184, 159, 255)));
+                    ui.label(RichText::new("YOUR RULES.").size(31.0).strong().color(TEXT));
+                    ui.add_space(5.0);
+                    ui.label(RichText::new("عميل Minecraft مستقل مبني بلغة Rust").size(13.0).color(MUTED));
+                    ui.add_space(17.0);
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("◈").size(18.0).color(PURPLE));
+                        ui.label(RichText::new(format!("Java Edition  •  {}", self.selected_version)).color(TEXT).size(12.0));
+                    });
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let size = 108.0 * (0.96 + 0.04 * t);
+                    let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::hover());
+                    ui.painter().circle_filled(rect.center(), size * 0.43, Color32::from_rgb(66, 45, 112));
+                    ui.painter().circle_stroke(rect.center(), size * 0.43, Stroke::new(2.0, PURPLE));
+                    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "◈", FontId::proportional(58.0), TEXT);
+                });
+            });
+        });
+        ui.add_space(20.0);
+        ui.label(RichText::new("QUICK ACCESS").size(10.0).strong().color(MUTED));
+        ui.add_space(10.0);
+        ui.columns(3, |cols| {
+            info_card(&mut cols[0], "الإصدار", "1.21.11", "إدارة نسخة Java المستهدفة", "▣");
+            info_card(&mut cols[1], "الحساب المحلي", self.account.as_ref().map(|a| a.game_username.as_str()).unwrap_or("غير مسجل"), "بيانات محفوظة على جهازك", "◎");
+            info_card(&mut cols[2], "حالة المشروع", "قيد التطوير", "واجهة اللانشر لا تعني اكتمال اللعبة", "⚡");
+        });
+        ui.add_space(22.0);
+        egui::Frame::new().fill(PANEL).corner_radius(14.0).inner_margin(18.0).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("▶").size(20.0).color(PURPLE));
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("تشغيل Minecraft").size(15.0).strong().color(TEXT));
+                    ui.label(RichText::new("محرك اللعبة والاتصال بالشبكات غير مدمجين حتى الآن.").size(11.0).color(MUTED));
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.add_enabled(false, egui::Button::new("اللعبة غير جاهزة").fill(Color32::from_rgb(47, 42, 60)));
+                });
+            });
+        });
+    }
+
+    fn auth_screen(&mut self, ui: &mut egui::Ui) {
+        ui.vertical_centered(|ui| {
+            ui.add_space(48.0);
+            ui.label(RichText::new("◈").size(54.0).color(PURPLE));
+            ui.label(RichText::new("MINECRAFT RUST").size(23.0).strong().color(TEXT));
+            ui.label(RichText::new("LOCAL ACCOUNT • OFFLINE").size(10.0).color(MUTED));
+            ui.add_space(24.0);
+            egui::Frame::new().fill(PANEL).stroke(Stroke::new(1.0, Color32::from_rgb(42, 46, 64)))
+                .corner_radius(18.0).inner_margin(24.0).show(ui, |ui| {
+                    ui.set_width(340.0);
+                    ui.label(RichText::new(if self.login_mode { "تسجيل الدخول" } else { "إنشاء حساب محلي" }).size(19.0).strong().color(TEXT));
+                    ui.add_space(14.0);
+                    field(ui, "البريد الإلكتروني", &mut self.email, "name@example.com", false);
+                    field(ui, "كلمة المرور", &mut self.password, "12 حرفاً على الأقل", true);
+                    if !self.login_mode {
+                        field(ui, "اسم اللاعب داخل اللعبة", &mut self.username, "PlayerName", false);
+                    }
+                    ui.add_space(12.0);
+                    if ui.add_sized([340.0, 42.0], egui::Button::new(RichText::new(if self.login_mode { "دخول" } else { "إنشاء الحساب" }).strong().color(Color32::WHITE)).fill(PURPLE).corner_radius(9.0)).clicked() {
+                        self.authenticate();
+                    }
+                    ui.add_space(9.0);
+                    if ui.button(RichText::new(if self.login_mode { "ما عندك حساب؟ أنشئ حساب" } else { "عندك حساب؟ سجل دخول" }).color(Color32::from_rgb(190, 169, 255))).clicked() {
+                        self.login_mode = !self.login_mode;
+                        self.error.clear();
+                    }
+                    if !self.error.is_empty() { ui.add_space(8.0); ui.label(RichText::new(&self.error).color(Color32::from_rgb(255, 115, 125)).size(11.0)); }
+                    if !self.notice.is_empty() { ui.add_space(8.0); ui.label(RichText::new(&self.notice).color(GREEN).size(11.0)); }
+                });
+            ui.add_space(14.0);
+            ui.label(RichText::new("الحساب محلي فقط ولا يسجّلك في خدمات Microsoft.").size(10.0).color(MUTED));
+        });
+    }
+}
+
+impl eframe::App for Launcher {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        ctx.request_repaint_after(std::time::Duration::from_millis(16));
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(BG)).show(ctx, |ui| {
+            if self.account.is_none() {
+                self.auth_screen(ui);
+                return;
+            }
+            ui.horizontal_top(|ui| {
+                egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| self.sidebar(ui));
+                ui.add_space(18.0);
+                ui.vertical(|ui| {
+                    ui.set_min_width((ui.available_width()).max(450.0));
+                    self.topbar(ui);
+                    ui.add_space(18.0);
+                    egui::ScrollArea::vertical().show(ui, |ui| match self.page {
+                        Page::Home => self.home(ui, ctx),
+                        Page::Accounts => {
+                            section_title(ui, "الحساب المحلي", "إدارة هويتك المحفوظة على هذا الجهاز");
+                            if let Some(a) = &self.account {
+                                info_card(ui, "اسم اللاعب", &a.game_username, "الاسم المحلي المحفوظ", "◎");
+                                ui.add_space(8.0);
+                                info_card(ui, "البريد", &a.email, "يستخدم لتسجيل الدخول المحلي", "✉");
+                                ui.add_space(8.0);
+                                if ui.button("تسجيل الخروج").clicked() { self.account = None; self.password.clear(); }
+                            }
+                        }
+                        Page::Versions => {
+                            section_title(ui, "إصدارات Java", "النسخة المستهدفة حالياً");
+                            ui.add_space(14.0);
+                            egui::ComboBox::from_label("Minecraft version").selected_text(&self.selected_version).show_ui(ui, |ui| { ui.selectable_value(&mut self.selected_version, "1.21.11".into(), "1.21.11"); });
+                            ui.label(RichText::new("تنزيل ملفات اللعبة وإدارة المكتبات غير متاحة قبل بناء محرك التشغيل.").color(MUTED).size(11.0));
+                        }
+                        Page::Servers => {
+                            section_title(ui, "السيرفرات", "قائمة اتصال محلية — الاتصال الفعلي لم يُنفّذ بعد");
+                            ui.add_space(12.0);
+                            ui.label(RichText::new("عنوان السيرفر").color(TEXT));
+                            ui.text_edit_singleline(&mut self.server_address);
+                            ui.add_enabled(false, egui::Button::new("اتصال"));
+                            ui.label(RichText::new("ملاحظة: وضع Offline لا يتجاوز مصادقة السيرفرات online-mode.").color(MUTED).size(11.0));
+                        }
+                        Page::Settings => {
+                            section_title(ui, "الإعدادات", "إعدادات واجهة اللانشر");
+                            ui.add_space(12.0);
+                            ui.checkbox(&mut self.remember_hint, "عرض تلميحات الواجهة");
+                            ui.label(RichText::new("مجلد البيانات: %APPDATA%\\Minecraft-Rust").color(MUTED).size(11.0));
+                            ui.label(RichText::new("تشفير قاعدة البيانات بالكامل غير مفعّل؛ كلمات المرور مخزنة كتجزئة Argon2id.").color(MUTED).size(11.0));
+                        }
+                    });
+                    if !self.notice.is_empty() { ui.add_space(8.0); ui.label(RichText::new(&self.notice).color(GREEN).size(11.0)); }
+                });
+            });
+        });
+    }
+}
+
+fn configure_theme(ctx: &egui::Context) {
+    let mut style = (*ctx.style()).clone();
+    style.visuals.dark_mode = true;
+    style.visuals.window_fill = PANEL;
+    style.visuals.panel_fill = BG;
+    style.visuals.widgets.noninteractive.bg_fill = PANEL;
+    style.visuals.widgets.inactive.bg_fill = PANEL_2;
+    style.visuals.widgets.hovered.bg_fill = Color32::from_rgb(53, 42, 82);
+    style.visuals.widgets.active.bg_fill = PURPLE;
+    style.visuals.selection.bg_fill = PURPLE;
+    style.spacing.item_spacing = Vec2::new(10.0, 10.0);
+    style.spacing.button_padding = Vec2::new(12.0, 9.0);
+    ctx.set_style(style);
+}
+
+fn section_title(ui: &mut egui::Ui, title: &str, subtitle: &str) {
+    ui.label(RichText::new(title).size(22.0).strong().color(TEXT));
+    ui.label(RichText::new(subtitle).size(12.0).color(MUTED));
+}
+fn field(ui: &mut egui::Ui, label: &str, value: &mut String, hint: &str, password: bool) {
+    ui.label(RichText::new(label).size(11.0).color(MUTED));
+    ui.add_sized([340.0, 38.0], egui::TextEdit::singleline(value).password(password).hint_text(hint));
+    ui.add_space(8.0);
+}
+fn info_card(ui: &mut egui::Ui, title: &str, value: &str, subtitle: &str, icon: &str) {
+    egui::Frame::new().fill(PANEL).stroke(Stroke::new(1.0, Color32::from_rgb(35, 40, 57)))
+        .corner_radius(CornerRadius::same(12)).inner_margin(14.0).show(ui, |ui| {
+            ui.set_min_height(90.0);
+            ui.label(RichText::new(icon).size(18.0).color(PURPLE));
+            ui.label(RichText::new(title).size(11.0).color(MUTED));
+            ui.label(RichText::new(value).size(16.0).strong().color(TEXT));
+            ui.label(RichText::new(subtitle).size(10.0).color(MUTED));
+        });
+}
+fn friendly_error(error: &StoreError) -> String {
+    match error {
+        StoreError::InvalidCredentials => "البريد أو كلمة المرور غير صحيحة.".into(),
+        StoreError::EmailTaken => "هذا البريد مسجل مسبقاً.".into(),
+        StoreError::InvalidUsername => "اسم اللاعب لازم يكون 3 إلى 16 حرفاً أو رقماً أو _.".into(),
+        StoreError::InvalidEmail => "صيغة البريد الإلكتروني غير صحيحة.".into(),
+        StoreError::WeakPassword => "كلمة المرور لازم تكون 12 حرفاً على الأقل.".into(),
+        _ => format!("صار خطأ: {error}"),
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("Minecraft Rust")
+            .with_inner_size([1180.0, 760.0])
+            .with_min_inner_size([900.0, 620.0]),
+        ..Default::default()
+    };
+    eframe::run_native("Minecraft Rust", options, Box::new(|cc| Ok(Box::new(Launcher::new(cc)))))
+}
