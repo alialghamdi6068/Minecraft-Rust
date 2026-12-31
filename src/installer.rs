@@ -129,6 +129,14 @@ impl FabricInstaller {
                     let destination = safe_join(&self.root.join("libraries"), path)?;
                     self.download_object(url, &destination, artifact.get("sha1").and_then(Value::as_str))?;
                     library_count += 1;
+                } else if let Some(name) = library["name"].as_str() {
+                    let (path, file) = maven_path(name)?;
+                    let base = library["url"].as_str().unwrap_or("https://libraries.minecraft.net/");
+                    let url = format!("{}{}", base.trim_end_matches('/'), format!("/{path}"));
+                    let destination = safe_join(&self.root.join("libraries"), &path)?;
+                    self.download_object(&url, &destination, None)?;
+                    let _ = file;
+                    library_count += 1;
                 }
             }
         }
@@ -182,6 +190,19 @@ impl FabricInstaller {
         Ok(())
     }
 }
+fn maven_path(name: &str) -> Result<(String, String), InstallError> {
+    let parts: Vec<&str> = name.split(':').collect();
+    if parts.len() < 3 || parts.len() > 4 || parts.iter().any(|part| part.is_empty()) {
+        return Err(InstallError::Metadata(format!("Invalid Maven coordinate: {name}")));
+    }
+    let group = parts[0].replace('.', "/");
+    let artifact = parts[1];
+    let version = parts[2];
+    let classifier = parts.get(3).map(|value| format!("-{value}")).unwrap_or_default();
+    let file = format!("{artifact}-{version}{classifier}.jar");
+    let path = format!("{group}/{artifact}/{version}/{file}");
+    Ok((path, file))
+}
 fn sha1_hex(bytes: &[u8]) -> String {
     let digest = Sha1::digest(bytes);
     digest.iter().map(|b| format!("{b:02x}")).collect()
@@ -213,6 +234,11 @@ fn library_allowed(library: &Value) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test] fn resolves_maven_coordinates() {
+        let (path, _) = maven_path("net.fabricmc:fabric-loader:0.16.10").unwrap();
+        assert_eq!(path, "net/fabricmc/fabric-loader/0.16.10/fabric-loader-0.16.10.jar");
+        assert!(maven_path("broken").is_err());
+    }
     #[test] fn rejects_path_traversal() {
         assert!(safe_join(Path::new("libraries"), "org/example/lib.jar").is_ok());
         assert!(safe_join(Path::new("libraries"), "../../evil.jar").is_err());
