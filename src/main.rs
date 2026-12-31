@@ -78,7 +78,8 @@ impl Launcher {
             version_rx,
             version_status: "جاري تحميل إصدارات Fabric المدعومة...".into(),
             version_received: false,
-            server_address: String::new(), remember_hint: config.show_hints,\n            config, server_name: String::new(),
+            server_address: String::new(), remember_hint: config.show_hints,
+            config, server_name: String::new(),
         }
     }
 
@@ -109,7 +110,26 @@ impl Launcher {
         }
     }
 
-    fn save_config(&mut self) {\n        self.config.show_hints = self.remember_hint;\n        match self.config.validate().and_then(|_| self.config.save().map_err(|_| "تعذر حفظ الإعدادات")) {\n            Ok(()) => self.notice = "تم حفظ الإعدادات محلياً.".into(),\n            Err(error) => self.error = error.into(),\n        }\n    }\n\n    fn add_server(&mut self) {\n        self.error.clear();\n        if self.server_name.trim().is_empty() { self.error = "اكتب اسماً للسيرفر.".into(); return; }\n        if let Err(error) = validate_server_address(&self.server_address) { self.error = error.into(); return; }\n        if self.config.servers.iter().any(|server| server.address.eq_ignore_ascii_case(self.server_address.trim())) {\n            self.error = "السيرفر موجود بالقائمة.".into(); return;\n        }\n        self.config.servers.push(SavedServer { name: self.server_name.trim().to_owned(), address: self.server_address.trim().to_owned() });\n        self.server_name.clear(); self.server_address.clear(); self.save_config();\n    }\n\n    fn authenticate(&mut self) {
+    fn save_config(&mut self) {
+        self.config.show_hints = self.remember_hint;
+        match self.config.validate().and_then(|_| self.config.save().map_err(|_| "تعذر حفظ الإعدادات")) {
+            Ok(()) => self.notice = "تم حفظ الإعدادات محلياً.".into(),
+            Err(error) => self.error = error.into(),
+        }
+    }
+
+    fn add_server(&mut self) {
+        self.error.clear();
+        if self.server_name.trim().is_empty() { self.error = "اكتب اسماً للسيرفر.".into(); return; }
+        if let Err(error) = validate_server_address(&self.server_address) { self.error = error.into(); return; }
+        if self.config.servers.iter().any(|server| server.address.eq_ignore_ascii_case(self.server_address.trim())) {
+            self.error = "السيرفر موجود بالقائمة.".into(); return;
+        }
+        self.config.servers.push(SavedServer { name: self.server_name.trim().to_owned(), address: self.server_address.trim().to_owned() });
+        self.server_name.clear(); self.server_address.clear(); self.save_config();
+    }
+
+    fn authenticate(&mut self) {
         self.error.clear();
         self.notice.clear();
         let Some(store) = self.store.as_mut() else {
