@@ -1,0 +1,64 @@
+plugins {
+    id 'net.fabricmc.fabric-loom-remap' version '1.14-SNAPSHOT'
+}
+
+version = project.mod_version
+group = project.maven_group
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+    withSourcesJar()
+}
+
+tasks.register("buildNativeWindows") {
+    def generatedNative = layout.buildDirectory.file("generated/native/native/windows-x86_64/minecraft_rust.dll")
+    outputs.file(generatedNative)
+    doLast {
+        if (!System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("windows")) {
+            throw new GradleException("The bundled native library is currently built for Windows x86_64 only.")
+        }
+        exec {
+            workingDir rootProject.projectDir.parentFile
+            commandLine "cargo", "build", "--release", "--lib"
+        }
+        copy {
+            from new File(rootProject.projectDir.parentFile, "target/release/minecraft_rust.dll")
+            into generatedNative.get().asFile.parentFile
+        }
+    }
+}
+
+tasks.named("processResources").configure {
+    dependsOn tasks.named("buildNativeWindows")
+    from(layout.buildDirectory.dir("generated/native"))
+    inputs.property "version", project.version
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+    options.encoding = "UTF-8"
+}
+
+jar {
+    from("LICENSE") {
+        rename { "${it}_${project.base.archivesName.get()}" }
+    }
+}
