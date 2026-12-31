@@ -39,6 +39,9 @@ struct Launcher {
     remember_hint: bool,
     config: LauncherConfig,
     server_name: String,
+    install_rx: Receiver<Result<String, String>>,
+    install_running: bool,
+    install_status: String,
 }
 
 impl Launcher {
@@ -50,6 +53,8 @@ impl Launcher {
         };
         let config = LauncherConfig::load().unwrap_or_default();
         let (version_tx, version_rx) = mpsc::channel();
+        let (install_tx, install_rx) = mpsc::channel();
+        drop(install_tx);
         thread::spawn(move || {
             let result = reqwest::blocking::Client::builder()
                 .timeout(Duration::from_secs(10))
@@ -80,6 +85,7 @@ impl Launcher {
             version_received: false,
             server_address: String::new(), remember_hint: config.show_hints,
             config, server_name: String::new(),
+            install_rx, install_running: false, install_status: "لم يبدأ التثبيت.".into(),
         }
     }
 
@@ -108,6 +114,25 @@ impl Launcher {
                 self.version_received = true;
             }
         }
+    }
+
+    fn start_install(&mut self) {
+        if self.install_running { return; }
+        if self.selected_version.is_empty() { self.error = "اختر إصدار Minecraft أولاً.".into(); return; }
+        let version = self.selected_version.clone();
+        let (tx, rx) = mpsc::channel();
+        self.install_rx = rx;
+        self.install_running = true;
+        self.install_status = format!("جاري تثبيت Minecraft {version} وFabric...");
+        self.error.clear();
+        thread::spawn(move || {
+            let result = LauncherConfig::game_directory()
+                .map_err(|e| e.to_string())
+                .and_then(|root| minecraft_rust::FabricInstaller::new(root).map_err(|e| e.to_string()))
+                .and_then(|installer| installer.install(&version).map_err(|e| e.to_string()))
+                .map(|result| format!("اكتمل تثبيت {} مع Fabric Loader {}. الملفات: {} مكتبة و{} أصل.", result.game_version, result.loader_version, result.downloaded_libraries, result.downloaded_assets));
+            let _ = tx.send(result);
+        });
     }
 
     fn save_config(&mut self) {
@@ -355,7 +380,7 @@ impl eframe::App for Launcher {
                                 });
                             ui.label(RichText::new("القائمة تُجلب مباشرة من Fabric Meta، ولا نعرض إصدارات غير مدعومة أو خيارات Forge وNeoForge وQuilt.").color(MUTED).size(11.0));
                             ui.add_space(8.0);
-                            ui.label(RichText::new("تثبيت Fabric وتنزيل ملفات اللعبة وربط زر التشغيل ما زال قيد التنفيذ.").color(MUTED).size(11.0));
+                            ui.add_space(12.0);\n                            if ui.add_enabled(!self.install_running && !self.selected_version.is_empty(), egui::Button::new(if self.install_running { "جاري التثبيت..." } else { "تثبيت Minecraft + Fabric" }).fill(PURPLE)).clicked() { self.start_install(); }\n                            ui.label(RichText::new(&self.install_status).color(if self.install_status.starts_with("فشل") { Color32::from_rgb(255, 115, 125) } else { MUTED }).size(11.0));\n                            ui.label(RichText::new("التثبيت ينزّل ملف اللعبة والمكتبات والأصول وملف Fabric Loader. تشغيل اللعبة يحتاج مرحلة إعداد وتشغيل Java لاحقاً.").color(MUTED).size(11.0));
                             if ui.button("حفظ الإصدار المحدد").clicked() {
                                 self.config.selected_version = self.selected_version.clone();
                                 self.save_config();
