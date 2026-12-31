@@ -1,40 +1,35 @@
 # Minecraft-Rust
 
-An independent Rust implementation project targeting **Minecraft: Java Edition 1.21.11**.
+Independent Rust implementation project targeting Minecraft Java Edition 1.21.11. The current executable is a Windows-oriented desktop launcher shell with local account storage and a Fabric-only version catalog. It is **not yet a playable Minecraft client**.
 
-> Status: foundational storage layer only. This repository is **not yet a playable Minecraft client**.
+## Current desktop application
+- Native Rust desktop window built with eframe/egui.
+- Dark purple visual system, sidebar navigation, dashboard cards and subtle animated elements.
+- Arabic UI labels, Windows-friendly app data location, local sign-in and account creation.
+- Local account passwords are hashed with Argon2id; SQLite uses WAL, FULL synchronous mode, foreign keys, secure_delete and startup integrity checks.
+- Fetches supported Minecraft game versions from the official Fabric Meta API and displays stable versions only.
+- Fabric is the only supported mod loader in the product scope; Forge, NeoForge, Quilt and vanilla profile options are intentionally excluded.
 
-## Current implementation
+## Build on Windows
+Install the stable Rust toolchain and the Visual Studio C++ Build Tools (MSVC workload), then run:
 
-- Local launcher account registration and login.
-- Email identifier and Minecraft-style game username.
-- Passwords are stored as Argon2id password hashes; plaintext passwords are not written to SQLite.
-- SQLite persistence with WAL, foreign keys, a 10-second busy timeout, full synchronous durability, secure-delete, schema versioning, and an integrity check at startup.
-- Per-user application data directory via the operating system's standard application-data location.
-- Unix data directory/file permissions are restricted to the current user.
-- Tests for registration, login, persistence, duplicate email, and input validation.
-
-## Offline account meaning
-
-The email and password in this first storage layer are **local launcher credentials**. They do not authenticate with Mojang or Microsoft and do not grant a Minecraft license. The game username is a local profile name. An offline client can connect only to servers that permit offline-mode connections; online-mode servers require legitimate Microsoft authentication, which is not implemented.
-
-## Build and test
-
-Requires Rust 1.85 or newer.
-
-```sh
+```powershell
 cargo fmt --check
 cargo test
-cargo clippy --all-targets --all-features -- -D warnings
+cargo clippy --all-targets -- -D warnings
+cargo run --release
 ```
 
-## Data safety notes
+The generated executable is under `target/release/minecraft-rust.exe`.
 
-- Never commit the SQLite database, passwords, access tokens, or private game files.
-- Keep backups outside the repository and test restoration before relying on them.
-- Password hashing protects stored passwords from straightforward disclosure; it does not encrypt the whole database or protect against malware or an already-compromised operating-system account.
-- Do not use this local account system as a substitute for Microsoft authentication or a server-side identity provider.
+## Honest implementation status
+The UI pages for home, accounts, versions, servers and settings are present. The versions page queries `https://meta.fabricmc.net/v2/versions/game` and filters to stable Fabric-supported game versions. Fabric loader installation, game asset/index resolution, rendering engine, world simulation and Minecraft Java 1.21.11 multiplayer protocol are not implemented yet. Server address input is currently a UI placeholder.
 
-## Planned implementation areas
+Local launcher credentials are separate from Minecraft authentication. Offline mode can connect only to servers configured to allow offline-mode; online-mode servers require legitimate Microsoft authentication. No authentication bypass is provided.
 
-Protocol and packet codecs, asset/resource-pack handling, rendering, input, world/chunk formats, entities, physics, audio, UI, and multiplayer compatibility are not implemented yet. Each subsystem must be validated against the 1.21.11 behavior before claiming compatibility.
+The SQLite database is not encrypted as a whole. Argon2id protects stored passwords from direct plaintext disclosure, but it does not protect the database from malware or a compromised OS account. Windows file access relies on the current user's AppData permissions; explicit Windows ACL hardening remains future work.
+
+## Project principles
+- Rust for all new implementation code.
+- Keep the default Git branch as `main`.
+- Do not redistribute proprietary Minecraft code or assets. Implement observed behavior and public protocol/file formats independently, and use legally obtained game assets where required.
