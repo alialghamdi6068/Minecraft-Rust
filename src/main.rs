@@ -217,7 +217,7 @@ impl Launcher {
             }
             ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
                 ui.add_space(14.0);
-                ui.label(RichText::new("  BUILD  •  0.2.0").size(10.0).color(MUTED));
+                ui.label(RichText::new("  BUILD  •  0.3.0").size(10.0).color(MUTED));
                 ui.add_space(12.0);
                 ui.separator();
                 ui.add_space(12.0);
@@ -262,7 +262,7 @@ impl Launcher {
                     ui.label(RichText::new("YOUR WORLD.").size(12.0).strong().color(Color32::from_rgb(184, 159, 255)));
                     ui.label(RichText::new("YOUR RULES.").size(31.0).strong().color(TEXT));
                     ui.add_space(5.0);
-                    ui.label(RichText::new("عميل Minecraft مستقل مبني بلغة Rust").size(13.0).color(MUTED));
+                    ui.label(RichText::new("Minecraft Java الأصلية مع طبقة تحسينات Rust").size(13.0).color(MUTED));
                     ui.add_space(17.0);
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("◈").size(18.0).color(PURPLE));
@@ -292,7 +292,7 @@ impl Launcher {
                 ui.label(RichText::new("▶").size(20.0).color(PURPLE));
                 ui.vertical(|ui| {
                     ui.label(RichText::new("تشغيل Minecraft").size(15.0).strong().color(TEXT));
-                    ui.label(RichText::new("محرك اللعبة والاتصال بالشبكات غير مدمجين حتى الآن.").size(11.0).color(MUTED));
+                    ui.label(RichText::new("اللعبة الأصلية تعمل عبر Java؛ تشغيلها من داخل اللانشر ما زال قيد التطوير.").size(11.0).color(MUTED));
                 });
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.add_enabled(false, egui::Button::new("اللعبة غير جاهزة").fill(Color32::from_rgb(47, 42, 60)));
