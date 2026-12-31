@@ -139,8 +139,17 @@ impl Store {
         password: &mut String,
         game_username: &str,
     ) -> Result<Account, StoreError> {
-        let email = normalize_email(email)?;
-        validate_username(game_username)?;
+        let email = match normalize_email(email) {
+            Ok(value) => value,
+            Err(error) => {
+                password.zeroize();
+                return Err(error);
+            }
+        };
+        if let Err(error) = validate_username(game_username) {
+            password.zeroize();
+            return Err(error);
+        }
         if password.chars().count() < 12 {
             password.zeroize();
             return Err(StoreError::WeakPassword);
@@ -188,22 +197,34 @@ impl Store {
             }
         };
 
-        let row: Option<(String, String, String, String)> = self.connection
+        let row: Option<(String, String, String, String)> = match self.connection
             .query_row(
                 "SELECT id, email, password_hash, game_username
                  FROM local_accounts WHERE email = ?1 COLLATE NOCASE",
                 params![normalized],
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
             )
-            .optional()?;
+            .optional()
+        {
+            Ok(row) => row,
+            Err(error) => {
+                password.zeroize();
+                return Err(StoreError::Database(error));
+            }
+        };
 
         let Some((id, stored_email, encoded_hash, game_username)) = row else {
             password.zeroize();
             return Err(StoreError::InvalidCredentials);
         };
 
-        let parsed_hash = PasswordHash::new(&encoded_hash)
-            .map_err(|_| StoreError::CorruptPasswordHash)?;
+        let parsed_hash = match PasswordHash::new(&encoded_hash) {
+            Ok(hash) => hash,
+            Err(_) => {
+                password.zeroize();
+                return Err(StoreError::CorruptPasswordHash);
+            }
+        };
         let verified = Argon2::default()
             .verify_password(password.as_bytes(), &parsed_hash)
             .is_ok();
