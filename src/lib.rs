@@ -5,6 +5,6 @@
 
 mod store;
 pub mod config;
-pub use config::{LauncherConfig, SavedServer, ConfigError, validate_server_address};\npub mod config;\npub use config::{LauncherConfig, SavedServer, ConfigError, validate_server_address};
+pub use config::{LauncherConfig, SavedServer, ConfigError, validate_server_address};
 
 pub use store::{Account, Store, StoreError};
